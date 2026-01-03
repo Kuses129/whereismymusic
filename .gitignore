@@ -1,0 +1,14 @@
+.DS_Store
+
+# Node
+node_modules/
+dist/
+npm-debug.log
+yarn-error.log
+
+# Environment
+.env
+
+# IDEs
+.vscode/
+.idea/
