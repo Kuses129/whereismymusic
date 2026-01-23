@@ -1,12 +1,13 @@
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import './globals.css'
+import { AuthProvider } from '@/lib/auth-context'
 
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: 'WhereIsMyMusic - Israeli Music Royalties Search',
-  description: 'Search for Israeli music royalties in ACUM and IFPI databases',
+  title: 'WhereIsMyMusic - לוח בקרה לאמנים',
+  description: 'צפה ביצירות והקלטות שלך מאקו"ם ו-IFPI',
 }
 
 export default function RootLayout({
@@ -16,7 +17,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="he" dir="rtl">
-      <body className={inter.className}>{children}</body>
+      <body className={inter.className}>
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   )
 }

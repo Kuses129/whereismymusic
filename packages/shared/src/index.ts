@@ -64,7 +64,9 @@ export interface ArtistProfile {
   acumId?: string;
   ifpiArtistName?: string;
   nameHebrew: string;
-  nameEnglish: string;
+  nameEnglish?: string;
+  stageNameHebrew?: string;
+  stageNameEnglish?: string;
   joinYear?: string;
   profession?: string;
 }

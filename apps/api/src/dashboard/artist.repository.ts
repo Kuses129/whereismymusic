@@ -7,68 +7,53 @@ import {
 } from '@whereismymusic/shared';
 import { AcumClient } from '../clients/acum.client';
 import { IfpiClient } from '../clients/ifpi.client';
+import { PrismaService } from '../prisma/prisma.service';
+import { ArtistProfile as PrismaArtistProfile } from '@prisma/client';
 
 /**
  * Repository interface for artist data.
- * Currently fetches from external APIs, but can be swapped for DB access later.
+ * Fetches artist info from DB and works from external APIs.
  */
 export interface IArtistRepository {
-  getArtistDashboard(artistId: string): Promise<DashboardData>;
-  getArtistProfile(artistId: string): Promise<ArtistProfile>;
-  getArtistWorks(artistId: string): Promise<Work[]>;
-  getArtistRecordings(artistId: string): Promise<Work[]>;
-}
-
-interface ArtistMapping {
-  acumId: string;
-  nameVariants: string[]; // All name variations to search (Hebrew, English, with/without spaces)
+  getArtistDashboard(userId: string): Promise<DashboardData>;
+  getArtistProfile(userId: string): Promise<ArtistProfile>;
+  getArtistWorks(userId: string): Promise<Work[]>;
+  getArtistRecordings(userId: string): Promise<Work[]>;
 }
 
 @Injectable()
 export class ArtistRepository implements IArtistRepository {
-  // Hardcoded artist mapping - will come from DB later
-  private readonly artistMappings: Record<string, ArtistMapping> = {
-    // אורי כל טוב - our demo user
-    'uri-koltov': {
-      acumId: 'I-006432888-5',
-      nameVariants: [
-        'אורי כלטוב',      // IFPI spelling (no space)
-        'אורי כל טוב',     // ACUM spelling (with space)
-        'ORY COLTHOF',     // English
-      ],
-    },
-  };
-
   constructor(
     private readonly acumClient: AcumClient,
     private readonly ifpiClient: IfpiClient,
+    private readonly prisma: PrismaService,
   ) {}
 
-  async getArtistDashboard(artistId: string): Promise<DashboardData> {
-    const mapping = this.artistMappings[artistId];
-    if (!mapping) {
-      throw new Error(`Artist not found: ${artistId}`);
-    }
+  async getArtistDashboard(userId: string): Promise<DashboardData> {
+    const dbProfile = await this.getDbProfile(userId);
 
     // Fetch data from both sources in parallel
-    // For IFPI, search with both Hebrew and English names
     const [acumData, recordings] = await Promise.all([
-      this.acumClient.getCreatorWorks(mapping.acumId),
-      this.fetchRecordingsMultiLang(mapping),
+      dbProfile.acumId
+        ? this.acumClient.getCreatorWorks(dbProfile.acumId)
+        : Promise.resolve({ works: [], creator: { nameHebrew: '', nameEnglish: '' } }),
+      this.fetchRecordingsMultiLang(dbProfile.ifpiNameVariants),
     ]);
 
     const profile: ArtistProfile = {
-      id: artistId,
-      acumId: mapping.acumId,
-      ifpiArtistName: mapping.nameVariants[0], // Primary name for display
-      nameHebrew: acumData.creator.nameHebrew,
-      nameEnglish: acumData.creator.nameEnglish,
-      joinYear: acumData.creator.joinYear,
-      profession: acumData.creator.profession,
+      id: userId,
+      acumId: dbProfile.acumId || undefined,
+      ifpiArtistName: dbProfile.ifpiNameVariants[0] || dbProfile.firstNameHebrew,
+      nameHebrew: `${dbProfile.firstNameHebrew} ${dbProfile.lastNameHebrew}`,
+      nameEnglish: dbProfile.firstNameEnglish && dbProfile.lastNameEnglish
+        ? `${dbProfile.firstNameEnglish} ${dbProfile.lastNameEnglish}`
+        : undefined,
+      stageNameHebrew: dbProfile.stageNameHebrew || undefined,
+      stageNameEnglish: dbProfile.stageNameEnglish || undefined,
     };
 
     const works = acumData.works;
-    const stats = this.calculateStats(works, recordings, artistId);
+    const stats = this.calculateStats(works, recordings, dbProfile.acumId);
 
     return {
       profile,
@@ -79,51 +64,73 @@ export class ArtistRepository implements IArtistRepository {
     };
   }
 
-  async getArtistProfile(artistId: string): Promise<ArtistProfile> {
-    const mapping = this.artistMappings[artistId];
-    if (!mapping) {
-      throw new Error(`Artist not found: ${artistId}`);
+  async getArtistProfile(userId: string): Promise<ArtistProfile> {
+    const dbProfile = await this.getDbProfile(userId);
+
+    let acumProfile: { joinYear?: string; profession?: string } | undefined;
+    if (dbProfile.acumId) {
+      try {
+        const acumData = await this.acumClient.getCreatorWorks(dbProfile.acumId);
+        acumProfile = acumData.creator;
+      } catch {
+        // ACUM fetch failed, use DB data
+      }
     }
 
-    const acumData = await this.acumClient.getCreatorWorks(mapping.acumId);
-
     return {
-      id: artistId,
-      acumId: mapping.acumId,
-      ifpiArtistName: mapping.nameVariants[0],
-      nameHebrew: acumData.creator.nameHebrew,
-      nameEnglish: acumData.creator.nameEnglish,
-      joinYear: acumData.creator.joinYear,
-      profession: acumData.creator.profession,
+      id: userId,
+      acumId: dbProfile.acumId || undefined,
+      ifpiArtistName: dbProfile.ifpiNameVariants[0] || dbProfile.firstNameHebrew,
+      nameHebrew: `${dbProfile.firstNameHebrew} ${dbProfile.lastNameHebrew}`,
+      nameEnglish: dbProfile.firstNameEnglish && dbProfile.lastNameEnglish
+        ? `${dbProfile.firstNameEnglish} ${dbProfile.lastNameEnglish}`
+        : undefined,
+      stageNameHebrew: dbProfile.stageNameHebrew || undefined,
+      stageNameEnglish: dbProfile.stageNameEnglish || undefined,
+      joinYear: acumProfile?.joinYear,
+      profession: acumProfile?.profession,
     };
   }
 
-  async getArtistWorks(artistId: string): Promise<Work[]> {
-    const mapping = this.artistMappings[artistId];
-    if (!mapping) {
-      throw new Error(`Artist not found: ${artistId}`);
+  async getArtistWorks(userId: string): Promise<Work[]> {
+    const dbProfile = await this.getDbProfile(userId);
+
+    if (!dbProfile.acumId) {
+      return [];
     }
 
-    const acumData = await this.acumClient.getCreatorWorks(mapping.acumId);
+    const acumData = await this.acumClient.getCreatorWorks(dbProfile.acumId);
     return acumData.works;
   }
 
-  async getArtistRecordings(artistId: string): Promise<Work[]> {
-    const mapping = this.artistMappings[artistId];
-    if (!mapping) {
-      throw new Error(`Artist not found: ${artistId}`);
+  async getArtistRecordings(userId: string): Promise<Work[]> {
+    const dbProfile = await this.getDbProfile(userId);
+    return this.fetchRecordingsMultiLang(dbProfile.ifpiNameVariants);
+  }
+
+  private async getDbProfile(userId: string): Promise<PrismaArtistProfile> {
+    const profile = await this.prisma.artistProfile.findUnique({
+      where: { userId },
+    });
+
+    if (!profile) {
+      throw new Error('Artist profile not found. Please complete onboarding.');
     }
 
-    return this.fetchRecordingsMultiLang(mapping);
+    return profile;
   }
 
   /**
    * Fetch recordings using all name variants (Hebrew, English, different spellings),
    * then merge and deduplicate results.
    */
-  private async fetchRecordingsMultiLang(mapping: ArtistMapping): Promise<Work[]> {
+  private async fetchRecordingsMultiLang(nameVariants: string[]): Promise<Work[]> {
+    if (!nameVariants || nameVariants.length === 0) {
+      return [];
+    }
+
     // Search with all name variants in parallel
-    const searchPromises = mapping.nameVariants.map((name) =>
+    const searchPromises = nameVariants.map((name) =>
       this.ifpiClient
         .search({ artist: name })
         .then((result) => result.works)
@@ -161,11 +168,8 @@ export class ArtistRepository implements IArtistRepository {
   private calculateStats(
     works: Work[],
     recordings: Work[],
-    artistId: string,
+    acumId: string | null,
   ): DashboardStats {
-    const mapping = this.artistMappings[artistId];
-    const acumId = mapping?.acumId;
-
     // Count works by role (where this artist is the creator)
     const worksByRole = { author: 0, composer: 0, arranger: 0 };
     for (const work of works) {

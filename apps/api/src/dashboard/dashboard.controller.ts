@@ -1,36 +1,32 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, UseGuards } from '@nestjs/common';
 import { DashboardService } from './dashboard.service';
+import { JwtAuthGuard } from '../auth/guards';
+import { OnboardingCompleteGuard } from '../common/guards';
+import { CurrentUser } from '../auth/decorators';
+import { User } from '@prisma/client';
 
 @Controller('dashboard')
+@UseGuards(JwtAuthGuard, OnboardingCompleteGuard)
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
-  /**
-   * Get full dashboard data for the logged-in artist.
-   * For now, we use a hardcoded artist ID - will come from auth later.
-   */
   @Get()
-  async getDashboard() {
-    // Hardcoded for now - will come from JWT/session later
-    const artistId = 'uri-koltov';
-    return this.dashboardService.getDashboard(artistId);
+  async getDashboard(@CurrentUser() user: User) {
+    return this.dashboardService.getDashboard(user.id);
   }
 
   @Get('profile')
-  async getProfile() {
-    const artistId = 'uri-koltov';
-    return this.dashboardService.getProfile(artistId);
+  async getProfile(@CurrentUser() user: User) {
+    return this.dashboardService.getProfile(user.id);
   }
 
   @Get('works')
-  async getWorks() {
-    const artistId = 'uri-koltov';
-    return this.dashboardService.getWorks(artistId);
+  async getWorks(@CurrentUser() user: User) {
+    return this.dashboardService.getWorks(user.id);
   }
 
   @Get('recordings')
-  async getRecordings() {
-    const artistId = 'uri-koltov';
-    return this.dashboardService.getRecordings(artistId);
+  async getRecordings(@CurrentUser() user: User) {
+    return this.dashboardService.getRecordings(user.id);
   }
 }
