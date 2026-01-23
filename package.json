@@ -1,0 +1,28 @@
+{
+  "name": "whereismymusic",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Israeli music royalties provider clients for ACUM and IFPI",
+  "scripts": {
+    "dev": "pnpm --parallel --filter web --filter api dev",
+    "dev:api": "pnpm --filter api dev",
+    "dev:web": "pnpm --filter web dev",
+    "build": "pnpm --filter @whereismymusic/shared build && pnpm --parallel --filter web --filter api build",
+    "build:api": "pnpm --filter api build",
+    "build:web": "pnpm --filter web build",
+    "lint": "pnpm --parallel --filter web --filter api lint",
+    "clean": "pnpm --parallel exec rm -rf node_modules dist .next .turbo"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kuses129/whereismymusic.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Kuses129/whereismymusic/issues"
+  },
+  "homepage": "https://github.com/Kuses129/whereismymusic#readme",
+  "packageManager": "pnpm@9.0.0"
+}
