@@ -54,8 +54,8 @@ export function WorksTable({ works, isLoading }: WorksTableProps) {
               <div>
                 <div>{work.titleHebrew}</div>
                 {work.titleEnglish && (
-                  <div className="text-sm text-muted-foreground" dir="ltr">
-                    {work.titleEnglish}
+                  <div className="text-sm text-muted-foreground">
+                    <span dir="ltr">{work.titleEnglish}</span>
                   </div>
                 )}
               </div>
@@ -66,7 +66,7 @@ export function WorksTable({ works, isLoading }: WorksTableProps) {
                   {work.creators.map((creator, idx) => (
                     <Badge key={idx} variant="outline" className="text-xs">
                       {creator.nameHebrew}
-                      <span className="mr-1 text-muted-foreground">
+                      <span className="ms-1 text-muted-foreground">
                         ({getRoleLabel(creator.role)})
                       </span>
                     </Badge>

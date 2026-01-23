@@ -19,17 +19,23 @@ export interface IArtistRepository {
   getArtistRecordings(artistId: string): Promise<Work[]>;
 }
 
+interface ArtistMapping {
+  acumId: string;
+  nameVariants: string[]; // All name variations to search (Hebrew, English, with/without spaces)
+}
+
 @Injectable()
 export class ArtistRepository implements IArtistRepository {
   // Hardcoded artist mapping - will come from DB later
-  private readonly artistMappings: Record<
-    string,
-    { acumId: string; ifpiArtistName: string }
-  > = {
+  private readonly artistMappings: Record<string, ArtistMapping> = {
     // אורי כל טוב - our demo user
     'uri-koltov': {
       acumId: 'I-006432888-5',
-      ifpiArtistName: 'אורי כל טוב',
+      nameVariants: [
+        'אורי כלטוב',      // IFPI spelling (no space)
+        'אורי כל טוב',     // ACUM spelling (with space)
+        'ORY COLTHOF',     // English
+      ],
     },
   };
 
@@ -45,15 +51,16 @@ export class ArtistRepository implements IArtistRepository {
     }
 
     // Fetch data from both sources in parallel
-    const [acumData, ifpiData] = await Promise.all([
+    // For IFPI, search with both Hebrew and English names
+    const [acumData, recordings] = await Promise.all([
       this.acumClient.getCreatorWorks(mapping.acumId),
-      this.ifpiClient.search({ artist: mapping.ifpiArtistName }),
+      this.fetchRecordingsMultiLang(mapping),
     ]);
 
     const profile: ArtistProfile = {
       id: artistId,
       acumId: mapping.acumId,
-      ifpiArtistName: mapping.ifpiArtistName,
+      ifpiArtistName: mapping.nameVariants[0], // Primary name for display
       nameHebrew: acumData.creator.nameHebrew,
       nameEnglish: acumData.creator.nameEnglish,
       joinYear: acumData.creator.joinYear,
@@ -61,8 +68,6 @@ export class ArtistRepository implements IArtistRepository {
     };
 
     const works = acumData.works;
-    const recordings = ifpiData.works;
-
     const stats = this.calculateStats(works, recordings, artistId);
 
     return {
@@ -85,7 +90,7 @@ export class ArtistRepository implements IArtistRepository {
     return {
       id: artistId,
       acumId: mapping.acumId,
-      ifpiArtistName: mapping.ifpiArtistName,
+      ifpiArtistName: mapping.nameVariants[0],
       nameHebrew: acumData.creator.nameHebrew,
       nameEnglish: acumData.creator.nameEnglish,
       joinYear: acumData.creator.joinYear,
@@ -109,10 +114,48 @@ export class ArtistRepository implements IArtistRepository {
       throw new Error(`Artist not found: ${artistId}`);
     }
 
-    const ifpiData = await this.ifpiClient.search({
-      artist: mapping.ifpiArtistName,
-    });
-    return ifpiData.works;
+    return this.fetchRecordingsMultiLang(mapping);
+  }
+
+  /**
+   * Fetch recordings using all name variants (Hebrew, English, different spellings),
+   * then merge and deduplicate results.
+   */
+  private async fetchRecordingsMultiLang(mapping: ArtistMapping): Promise<Work[]> {
+    // Search with all name variants in parallel
+    const searchPromises = mapping.nameVariants.map((name) =>
+      this.ifpiClient
+        .search({ artist: name })
+        .then((result) => result.works)
+        .catch(() => []), // Gracefully handle errors
+    );
+
+    const results = await Promise.all(searchPromises);
+    const allRecordings = results.flat();
+
+    // Deduplicate by recording title + performer combination
+    return this.deduplicateRecordings(allRecordings);
+  }
+
+  /**
+   * Remove duplicate recordings based on title and performer.
+   */
+  private deduplicateRecordings(recordings: Work[]): Work[] {
+    const seen = new Set<string>();
+    const unique: Work[] = [];
+
+    for (const recording of recordings) {
+      // Create a key from title and first performer
+      const performerName = recording.performers[0]?.nameHebrew || '';
+      const key = `${recording.titleHebrew.toLowerCase()}|${performerName.toLowerCase()}`;
+
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(recording);
+      }
+    }
+
+    return unique;
   }
 
   private calculateStats(

@@ -17,8 +17,8 @@ export function ProfileHeader({ profile }: ProfileHeaderProps) {
       <div>
         <h1 className="text-3xl font-bold">{profile.nameHebrew}</h1>
         {profile.nameEnglish && (
-          <p className="text-lg text-muted-foreground" dir="ltr">
-            {profile.nameEnglish}
+          <p className="text-lg text-muted-foreground">
+            <span dir="ltr">{profile.nameEnglish}</span>
           </p>
         )}
         <div className="flex gap-2 mt-2">

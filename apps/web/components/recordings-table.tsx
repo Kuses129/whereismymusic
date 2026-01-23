@@ -53,8 +53,8 @@ export function RecordingsTable({ recordings, isLoading }: RecordingsTableProps)
               <div>
                 <div>{recording.titleHebrew}</div>
                 {recording.titleEnglish && recording.titleEnglish !== recording.titleHebrew && (
-                  <div className="text-sm text-muted-foreground" dir="ltr">
-                    {recording.titleEnglish}
+                  <div className="text-sm text-muted-foreground">
+                    <span dir="ltr">{recording.titleEnglish}</span>
                   </div>
                 )}
               </div>

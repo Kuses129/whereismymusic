@@ -118,7 +118,7 @@ export default function Dashboard() {
                     className="px-3 py-1.5 bg-primary/10 rounded-full text-sm"
                   >
                     <span className="font-medium">{year}</span>
-                    <span className="text-muted-foreground mr-1">({count})</span>
+                    <span className="text-muted-foreground ms-1">({count})</span>
                   </div>
                 ))}
             </div>
