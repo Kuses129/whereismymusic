@@ -7,6 +7,10 @@ import { JwtStrategy, JwtRefreshStrategy, GoogleStrategy } from './strategies';
 import { UsersModule } from '../users/users.module';
 import { EmailModule } from '../email/email.module';
 
+const isGoogleConfigured = !!(
+  process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+);
+
 @Module({
   imports: [
     PassportModule,
@@ -18,7 +22,12 @@ import { EmailModule } from '../email/email.module';
     EmailModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, JwtRefreshStrategy, GoogleStrategy],
+  providers: [
+    AuthService,
+    JwtStrategy,
+    JwtRefreshStrategy,
+    ...(isGoogleConfigured ? [GoogleStrategy] : []),
+  ],
   exports: [AuthService],
 })
 export class AuthModule {}
